@@ -40,14 +40,22 @@ jobs:
       - name: Prepare pinned sources and verify built-ins
         run: bash q3000/prepare.sh
 
+      - name: Download sources and check the AdGuard Home archive
+        working-directory: openwrt
+        run: |
+          make -j8 download || make -j1 download V=s
+          hash=$(sed -n 's/^PKG_HASH:=//p' ../q3000/adguardhome.mk)
+          archive=(dl/adguardhome-*-linux-arm64.tar.gz)
+          echo "$hash  $archive" | sha256sum -c -
+          tar -tzf "$archive" | grep -E 'AdGuardHome/(AdGuardHome|LICENSE.txt)$'
+
       - name: Build Q3000
         working-directory: openwrt
         run: |
-          make -j"$(nproc)" download || make -j1 download V=s
           make -j"$(nproc)" || make -j1 V=s
 
       - name: Inspect images, package manifest and embedded ARM64 executable
-        run: bash q3000/verify.sh
+        run: bash -x q3000/verify.sh
 
       - name: Upload verified firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -22,15 +22,21 @@ for group in factory upgrade manifest dtb; do
     fi
 done
 test "$(fdtget "$dtb" /hnat@15000000 mtketh-max-gmac)" = 1
-test "$(fdtget "$dtb" /hnat@15000000 mtketh-wan)" = wan
+test "$(fdtget -t s "$dtb" /hnat@15000000 mtketh-wan)" = wan
+test "$(fdtget "$dtb" /hnat@15000000 mtkdsa-wan-port)" = 3
 test "$(fdtget -t x "$dtb" /nmbm_spim_nand/partitions/partition@580000 reg)" = '580000 4000000'
 for bin in "$factory" "$upgrade"; do
     (( $(stat -c %s "$bin") < 64 * 1024 * 1024 ))
 done
-test "$(head -c4 "$factory")" = UBI#
+test "$(head -c4 "$factory")" = 'UBI#'
+staging_dir/host/bin/fwtool -i "$scratch/metadata.json" "$upgrade"
+python3 -c 'import json, sys
+if "ikuai,q3000" not in json.load(open(sys.argv[1]))["supported_devices"]:
+    sys.exit("Device missing from sysupgrade metadata")' "$scratch/metadata.json"
 tar -xOf "$upgrade" sysupgrade-ikuai_q3000/root > "$scratch/root.squashfs"
 unsquashfs -no-progress -d "$scratch/fs" "$scratch/root.squashfs"
 root="$scratch/fs"
+sh "$here/test-upgrade.sh" "$root/lib/upgrade/platform.sh" "$upgrade" "$factory"
 python3 "$here/configure.py" manifest "$manifest"
 test -x "$root/etc/init.d/AdGuardHome"
 test ! -e "$root/etc/init.d/adguardhome"
@@ -39,6 +45,7 @@ core="$root/usr/bin/AdGuardHome/AdGuardHome"
 test -x "$core"
 readelf -h "$core" | grep 'Machine:.*AArch64'
 archive=(dl/adguardhome-*-linux-arm64.tar.gz)
+test "${#archive[@]}" -eq 1
 hash=$(sed -n 's/^PKG_HASH:=//p' "$here/adguardhome.mk")
 echo "$hash  $archive" | sha256sum -c -
 tar -xzf "$archive" -C "$scratch"

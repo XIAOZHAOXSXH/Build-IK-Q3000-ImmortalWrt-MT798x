@@ -29,19 +29,19 @@ def main():
     shutil.copyfile(os.path.join(HERE, 'mt7981-ikuai-q3000.dts'), dst)
     print('installed: ' + dst)
 
-    # On a single GMAC the vendor hook prefers virt_dev. Plain PPPoE
-    # updates dev to the DSA port but leaves virt_dev pointing to pppoe-wan,
-    # which fails the subsequent Ethernet device test. Keep the lower device
-    # for that case only. Preserve the vendor handling for tagged traffic.
-    sub('target/linux/mediatek/files-5.4/drivers/net/ethernet/mediatek/'
-        'mtk_hnat/hnat_nf_hook.c',
+    # With an explicit DSA WAN, use the lower port after PPPoE/VLAN lookup.
+    # The vendor's single-GMAC path uses virt_dev, which can be pppoe-wan
+    # or a VLAN netdev. Neither is the DSA slave required for the switch tag.
+    hook = ('target/linux/mediatek/files-5.4/drivers/net/ethernet/mediatek/'
+            'mtk_hnat/hnat_nf_hook.c')
+    sub(hook,
         'out = (IS_GMAC1_MODE) ? hw_path.virt_dev : hw_path.dev;',
-        'if (IS_GMAC1_MODE &&\n'
-        '\t\t    (!(hw_path.flags & FLOW_OFFLOAD_PATH_PPPOE) ||\n'
-        '\t\t     (hw_path.flags & FLOW_OFFLOAD_PATH_VLAN)))\n'
-        '\t\t\tout = hw_path.virt_dev;\n'
-        '\t\telse\n'
-        '\t\t\tout = hw_path.dev;')
+        'out = (IS_GMAC1_MODE && !hnat_dsa_is_enable(hnat_priv)) ?\n'
+        '\t\t\thw_path.virt_dev : hw_path.dev;')
+    # In this fork IS_LAN also matches "wan". Classify the DSA WAN first.
+    patch(hook, '\t} else if (IS_LAN(state->in)) {\n',
+          '\t} else if (hnat_dsa_is_enable(hnat_priv) && IS_DSA_WAN(state->in)) {\n'
+          '\t\tskb_hnat_iface(skb) = FOE_MAGIC_GE_WAN;\n', before=True)
 
     # 2. Device definition in mt7981.mk
     block = (
@@ -65,6 +65,18 @@ def main():
     )
     patch('target/linux/mediatek/image/mt7981.mk',
           'TARGET_DEVICES += jcg_q30\n\n', block)
+
+    # Q3000 uses a sysupgrade tar with kernel and root in UBI. Without
+    # an explicit case, the stock checker expects a FIT and raw firmware.
+    platform = 'target/linux/mediatek/mt7981/base-files/lib/upgrade/platform.sh'
+    patch(platform, 'platform_do_upgrade() {\n\tlocal board=$(board_name)\n\n\tcase "$board" in\n',
+          '\tikuai,q3000)\n\t\tnand_do_upgrade "$1"\n\t\t;;\n')
+    patch(platform, '\t[ "$#" -gt 1 ] && return 1\n\n\tcase "$board" in\n',
+          '\tikuai,q3000)\n'
+          '\t\tlocal dir=sysupgrade-ikuai_q3000\n'
+          '\t\t[ "$(tar -xOf "$1" "$dir/CONTROL" 2>/dev/null)" = "BOARD=ikuai_q3000" ] || return 1\n'
+          '\t\ttar -tf "$1" "$dir/kernel" "$dir/root" >/dev/null 2>&1 || return 1\n'
+          '\t\treturn 0\n\t\t;;\n')
 
     # 3. LEDs
     patch('target/linux/mediatek/mt7981/base-files/etc/board.d/01_leds',

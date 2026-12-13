@@ -206,6 +206,8 @@
 &hnat {
 	mtketh-wan = "wan";
 	mtketh-lan = "lan";
+	/* WAN is port 3 on the same MT7531 as all three LAN ports. */
+	mtkdsa-wan-port = <3>;
 	mtketh-max-gmac = <1>;
 	status = "okay";
 };
