@@ -29,6 +29,20 @@ def main():
     shutil.copyfile(os.path.join(HERE, 'mt7981-ikuai-q3000.dts'), dst)
     print('installed: ' + dst)
 
+    # On a single GMAC the vendor hook prefers virt_dev. Plain PPPoE
+    # updates dev to the DSA port but leaves virt_dev pointing to pppoe-wan,
+    # which fails the subsequent Ethernet device test. Keep the lower device
+    # for that case only. Preserve the vendor handling for tagged traffic.
+    sub('target/linux/mediatek/files-5.4/drivers/net/ethernet/mediatek/'
+        'mtk_hnat/hnat_nf_hook.c',
+        'out = (IS_GMAC1_MODE) ? hw_path.virt_dev : hw_path.dev;',
+        'if (IS_GMAC1_MODE &&\n'
+        '\t\t    (!(hw_path.flags & FLOW_OFFLOAD_PATH_PPPOE) ||\n'
+        '\t\t     (hw_path.flags & FLOW_OFFLOAD_PATH_VLAN)))\n'
+        '\t\t\tout = hw_path.virt_dev;\n'
+        '\t\telse\n'
+        '\t\t\tout = hw_path.dev;')
+
     # 2. Device definition in mt7981.mk
     block = (
         'define Device/ikuai_q3000\n'
@@ -40,7 +54,7 @@ def main():
         '  UBINIZE_OPTS := -E 5\n'
         '  BLOCKSIZE := 128k\n'
         '  PAGESIZE := 2048\n'
-        '  IMAGE_SIZE := 114816k\n'
+        '  IMAGE_SIZE := 65536k\n'
         '  KERNEL_IN_UBI := 1\n'
         '  IMAGES += factory.bin\n'
         '  IMAGE/factory.bin := append-ubi | check-size $$$$(IMAGE_SIZE)\n'
