@@ -1,90 +1,37 @@
-# iKuai Q3000 ImmortalWrt 固件自动编译
+# iKuai Q3000 · ImmortalWrt MT7981
 
-用 GitHub Actions 自动编译适用于 **iKuai Q3000**（MT7981）的
-[immortalwrt-mt798x](https://github.com/padavanonly/immortalwrt-mt798x)
-（`openwrt-21.02` 分支）固件。设备支持补丁参考恩山无线论坛帖子
-（tid=8426542）整理。
+`build/q3000-agh` 分支仅构建爱快 Q3000，基于 [padavanonly/immortalwrt-mt798x](https://github.com/padavanonly/immortalwrt-mt798x/tree/015af9e3f2ca773392112946abb8c46aa2bbfaa2) 的 `openwrt-21.02`，内核 5.4。保留 MTK 无线驱动，内置 mtwifi-cfg、iStore、AdGuard Home 核心及中文 LuCI。**有线、无线硬件加速默认关闭**。驱动修正已经过主机端逻辑测试，Q3000 实机吞吐待验证。
 
-## 固件内容
+## 获取固件
 
-- 目标：MediaTek MT7981（`mediatek/mt7981`），设备 `ikuai_q3000`
-- 端口：`lan1`、`lan2`、`lan3` 为 LAN，`wan` 为 WAN（按帖子网口顺序）
-- MAC 地址：从 `Factory` 分区偏移 `0x10048` 读取，LAN 口 MAC 为 WAN 口 +1
-- 三色 LED（绿/红/蓝）与复位键定义
-- 内核 5.4，包含 MTK WiFi 闭源驱动（`kmod-mt_wifi`，2.4G/5G 可用）
-- 硬件 NAT 驱动（`kmod-mediatek_hnat`，随 WiFi 驱动自动带入）
-- LuCI 管理界面（含中文语言包）
+打开 [本分支的 Actions](https://github.com/XIAOZHAOXSXH/Build-IK-Q3000-ImmortalWrt-MT798x/actions/workflows/build-q3000.yml?query=branch%3Abuild%2Fq3000-agh)，选择成功的运行，登录 GitHub 后在 **Artifacts** 下载 `iKuai-Q3000-编号-次数`。产物保留 30 天。本分支的工作流只读仓库，不创建或覆盖 Release。手动运行时在 **Run workflow** 中选 `build/q3000-agh`，默认分支有独立的发布流程。
 
-## 出厂定制（Q3000 专属）
+解压后，Linux 可在解压目录运行 `sha256sum -c SHA256SUMS`。Windows PowerShell 可执行 `Get-FileHash -Algorithm SHA256 -Path *.bin`，逐项对照 `SHA256SUMS`。校验不符请停止。
 
-由 `q3000/patch_q3000.py` 在构建时注入，首次开机自动生效：
+| 文件 | 适用范围 |
+| --- | --- |
+| `*-squashfs-sysupgrade.bin` | 已运行兼容的 Q3000 固件，当前系统能正确识别本机型并支持 NAND / UBI 升级。先确认 `sysupgrade -T /tmp/实际文件名.bin` 通过，再用 LuCI 升级 |
+| `*-squashfs-factory.bin` | 仅限已确认支持此 UBI 镜像格式、且分区布局一致的 U-Boot 恢复环境。请勿直接上传到爱快原厂管理页 |
+| `*.manifest`、`build.config` | 固件安装清单与最终编译配置 |
+| `AdGuardHome-version.txt`、`sources.txt` | 从镜像提取的核心版本输出和构建源码版本 |
 
-- 默认后台地址：`192.168.6.1`（掩码保持 `255.255.255.0` 不动）
-- 主机名：`XZ-WRT`
-- 固件版本（LuCI 状态页显示）：`Power By 小赵先生`
-- 默认主题：Argon（含 `luci-app-argon-config` 设置界面）
+**从旧版迁移前务必核对恢复方式。** 原仓库早期版本的 `platform.sh` 缺少 `ikuai,q3000` 的 NAND 升级分支。新版补丁在启动新版系统后才生效。旧系统拒绝镜像时不要强刷、不要用 `-F`。本机型设备树中的 `ubi` 从 `0x580000` 开始，长度为 `0x4000000`（64 MiB）。刷写前确认设备型号及分区，备份配置和本机校准数据，准备可用恢复路径。跨版本迁移建议不保留旧配置，尤其不要直接恢复旧无线、网络和加速设置。
 
-## 使用方法
+## 第一次使用
 
-1. 在 GitHub 上新建一个仓库（名字随意，如 `q3000-firmware`）。
-2. 把本仓库的全部文件（`.github/`、`q3000/`、`README.md`）复制到新仓库根目录，
-   保持目录结构不变，然后 push。
-3. 打开仓库页面 → **Actions** → 左侧选择
-   **Build immortalwrt-mt798x for iKuai Q3000** → **Run workflow**。
-4. 等待构建完成（4 核 runner 上约 1～3 小时）。
-5. 构建成功后，在仓库的 **Releases** 页面下载固件：
-   - `*factory.bin` —— 通过 U-Boot Web 恢复（长按复位开机，访问 `192.168.1.1`）刷机
-   - `*sysupgrade.bin` —— 在 LuCI「系统 → 备份/升级」里直接升级（已刷过第三方固件时用这个）
+1. 从任一 LAN 口接入电脑，自动获取地址，访问 [192.168.6.1](http://192.168.6.1)。主机名 `XZ-WRT`，主题 Argon。先给 `root` 设置独立的管理密码。
+2. 默认的两个无线接口已禁用。分别设置 2.4 GHz 和 5 GHz 的 SSID、加密方式及密码，再启用并保存。
+3. 设置 WAN。保持 TurboACC、无线 WHNAT 和设备限速关闭，先用网线确认基础带宽。网页终端和 UPnP 默认不开，Watchcat 需自行添加监测规则。
+4. 在「服务 → AdGuard Home」启用预装核心，首次配置从 [192.168.6.1:3000](http://192.168.6.1:3000) 进入。保留 LuCI 和 dnsmasq 使用的端口，可将 AdGuard Home 的管理端口设为 `3000`、DNS 监听设为 `127.0.0.1:5335`。完成向导，确认能解析后，在插件内选「作为 dnsmasq 的上游」。避免把 AdGuard Home 的上游指回本机 dnsmasq。此模式下查询记录可能显示为本机地址。
+5. 检查终端能否解析域名、查询日志是否增加。如果 DNS 异常，先取消插件的 DNS 重定向并恢复之前的 dnsmasq 上游设置。
 
-每次点 Run workflow 都会生成一个新的 Release（tag 为 `q3000-build-<编号>`），
-互不覆盖，方便对比不同版本。
+AdGuard Home 使用[官方 Linux ARM64 v1.0.2](https://github.com/AdguardTeam/AdGuardHome/releases/tag/v1.0.2) 的可执行文件，固定 SHA-256，作为 `adguardhome=y` 封装到 `/usr/bin/AdGuardHome/AdGuardHome`，首次使用无需再下载核心。插件提供唯一的启动服务，默认停用，不预先改动 DNS。配置在 `/etc/AdGuardHome.yaml`，工作目录在 `/tmp/AdGuardHome`，重启可能清空统计、日志和本地过滤缓存。请按可用内存控制规则规模。
 
-## 文件说明
+## 软件与验证
 
-```
-.github/workflows/build-q3000.yml   # GitHub Actions 工作流定义
-q3000/mt7981-ikuai-q3000.dts         # Q3000 设备树（按论坛帖子整理）
-q3000/patch_q3000.py                 # 自动补丁脚本：把设备树、设备定义、
-                                     # LED、网络脚本打到源码树上
-q3000/q3000-overlay.config           # 配置叠加层：Q3000 设备选择 + LuCI 中文
-```
+- [基础配置](q3000/q3000.config) 和 [内置包清单](q3000/q3000-overlay.config) 叠加到 MT7981 AX3000 模板，使用 MT7981 的 WARP v2。移除与 mtwifi-cfg 互斥的旧无线前端及配置脚本。
+- 包括 DDNS、网络唤醒、Watchcat、UPnP、EQoS MTK、TurboACC MTK、nlbwmon、系统统计、ttyd、自定义命令与对应中文包，以及 htop、nano、tcpdump、curl 和 ca-certificates。预装软件按需启用。硬件限速的效果需结合 HNAT 状态实测，加速流量也可能影响软件统计。
+- [加速修正和有线对照测试](docs/hnat.md) 附带[只读检查脚本](tools/q3000-check.sh)。
+- [工作流](.github/workflows/build-q3000.yml) 在 [准备阶段](q3000/prepare.sh) 固定源码与 feeds，运行 `make defconfig`、检查内置包和驱动选路。编译后[核验镜像](q3000/verify.sh)，校验设备树、大小、升级元数据和包清单，解包 sysupgrade 的 SquashFS，逐字节比对核心并通过 QEMU 运行 `--version`。构建失败时诊断产物不能用于刷机。
 
-## 配置说明
-
-工作流的配置分两步（与 [官方编译说明](https://cmi.hanwckf.top/p/immortalwrt-mt798x/)
-一致）：
-
-1. `cp -f defconfig/mt7981-ax3000.config .config` —— 采用源码自带的官方
-   mt7981 配置模板，里面已经包含了正确的 WARP 驱动版本（`WARP_VERSION=2` /
-   `WARP_CHIPSET="mt7981"`）、原厂 WiFi 驱动、HNAT、LuCI 等，不用自己从零拼。
-2. 追加 `q3000/q3000-overlay.config` —— 只放 Q3000 相关的增量：
-   设备选择（`DEVICE_ikuai_q3000`）和 LuCI 中文语言包。
-
-## 自定义配置
-
-想增减软件包时，编辑 `q3000/q3000-overlay.config`，按 OpenWrt `.config`
-语法加行（后写的会覆盖模板里的同名项），例如：
-
-```
-CONFIG_PACKAGE_htop=y
-```
-
-然后 push，重新 Run workflow 即可。注意不要删掉文件里已有的 Q3000 设备
-选择行；WARP 驱动版本等底层配置由官方模板
-（`defconfig/mt7981-ax3000.config`）保证正确，不需要动。
-
-## 常见问题
-
-- **构建失败怎么办**：点进那次失败的 workflow run，看 **Build firmware**
-  这一步的日志，末尾一般会指出是哪个包编不过。也可以把日志贴出来分析。
-- **配置从哪来**：不要从零手写 `.config`。用源码自带的官方模板
-  （如 mt7981 用 `defconfig/mt7981-ax3000.config`），`cp` 为 `.config`
-  后再把设备相关的增量配置追加成一个 overlay 文件，最后 `make defconfig`。
-  模板里已经包含了正确的驱动版本等底层配置，手写容易踩坑（实测教训：
-  warp 驱动的 `WARP_VERSION`/`WARP_CHIPSET` 在 mt7981 上没有正确默认值，
-  手写配置时误用了 mt7622/mt7988 的值导致整包编译失败）。
-- **想固定源码版本**：默认每次都拉 `openwrt-21.02` 分支最新代码。
-  如需锁定某次提交，把 workflow 里 `git clone --depth 1 -b ...` 改成先完整
-  clone 再 `git checkout <commit>`。
-- **Runner 换新版 Ubuntu**：工作流固定用 `ubuntu-22.04`，老版本 buildroot
-  在这个镜像上验证过，不要轻易换成 `ubuntu-latest`。
+设备适配沿用原仓库的三色 LED、按键和网口定义，参考[恩山无线论坛原帖](https://www.right.com.cn/forum/forum.php?mod=viewthread&tid=8426542)。`lan1`、`lan2`、`lan3` 对应交换机端口 0、1、2，`wan` 对应端口 3。WAN MAC 从 Factory 偏移 `0x10048` 读取，LAN MAC 为其加一。
