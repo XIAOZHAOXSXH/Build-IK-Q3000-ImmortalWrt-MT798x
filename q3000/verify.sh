@@ -53,7 +53,17 @@ cmp "$scratch/AdGuardHome/AdGuardHome" "$core"
 timeout 60s qemu-aarch64 "$core" --version 2>&1 | tee "$scratch/AdGuardHome-version.txt"
 grep -Fq "v$(sed -n 's/^PKG_VERSION:=//p' "$here/adguardhome.mk")" "$scratch/AdGuardHome-version.txt"
 grep -Fq '"turboacc.config.fastpath"="disabled"' "$root/etc/uci-defaults/turboacc"
-grep -Fq 'option hnat 0' "$root/etc/config/mtkhqos"
+# Exercise config_get with the same section name and fallback as /sbin/mtkhqos.
+# Read only the packaged UCI defaults, with no router or debugfs writes.
+bash -c '
+    IPKG_INSTROOT="$1"
+    . "$1/lib/functions.sh"
+    . "$1/etc/config/mtkhqos" || exit 1
+    config_get hnat global hnat 1
+    test "$hnat" = 0
+' check-mtkhqos "$root"
+grep -Fq 'set wireless.default_${dev}.disabled=1' "$root/lib/wifi/mtwifi.sh"
+grep -Fq "option enable '0'" "$root/etc/config/ttyd"
 for dat in "$root"/etc/wireless/mediatek/mt7981.dbdc.b{0,1}.dat; do
     grep -Fxq 'WHNAT=0' "$dat"
 done
@@ -71,3 +81,4 @@ cp .config "$dist/build.config"
 cd "$dist"
 sha256sum *.bin *.manifest *.txt build.config > SHA256SUMS
 sha256sum -c SHA256SUMS
+grep -F '.bin' SHA256SUMS

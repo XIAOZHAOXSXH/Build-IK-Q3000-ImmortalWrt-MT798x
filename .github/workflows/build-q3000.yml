@@ -38,7 +38,9 @@ jobs:
             device-tree-compiler qemu-user
 
       - name: Prepare pinned sources and verify built-ins
-        run: bash q3000/prepare.sh
+        run: |
+          bash q3000/prepare.sh
+          python3 tests/hnat_paths.py openwrt
 
       - name: Download sources and check the AdGuard Home archive
         working-directory: openwrt
@@ -52,7 +54,13 @@ jobs:
       - name: Build Q3000
         working-directory: openwrt
         run: |
-          make -j"$(nproc)" || make -j1 V=s
+          if ! make -j"$(nproc)"; then
+            echo "Retrying serially with verbose logs"
+            if ! make -j1 V=s > build-retry.log 2>&1; then
+              tail -n 100 build-retry.log
+              exit 1
+            fi
+          fi
 
       - name: Inspect images, package manifest and embedded ARM64 executable
         run: bash -x q3000/verify.sh
@@ -73,6 +81,7 @@ jobs:
           name: Q3000-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             openwrt/.config
+            openwrt/build-retry.log
             openwrt/logs/**/*.txt
             openwrt/bin/targets/mediatek/mt7981/*.manifest
           include-hidden-files: true
