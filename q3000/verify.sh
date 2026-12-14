@@ -34,7 +34,10 @@ python3 -c 'import json, sys
 if "ikuai,q3000" not in json.load(open(sys.argv[1]))["supported_devices"]:
     sys.exit("Device missing from sysupgrade metadata")' "$scratch/metadata.json"
 tar -xOf "$upgrade" sysupgrade-ikuai_q3000/root > "$scratch/root.squashfs"
-unsquashfs -no-progress -d "$scratch/fs" "$scratch/root.squashfs"
+# Inspect the shipped files without trying to recreate /dev/console as root.
+unsquashfs -no-progress -d "$scratch/fs" "$scratch/root.squashfs" \
+    etc lib/upgrade/platform.sh lib/functions.sh lib/wifi/mtwifi.sh \
+    sbin/mtwifi_cfg usr/bin/AdGuardHome www/luci-static/istore/index.js
 root="$scratch/fs"
 sh "$here/test-upgrade.sh" "$root/lib/upgrade/platform.sh" "$upgrade" "$factory"
 python3 "$here/configure.py" manifest "$manifest"
@@ -70,6 +73,9 @@ done
 test -x "$root/sbin/mtwifi_cfg"
 grep -Fq 'set wireless.${dev}.whnat=0' "$root/lib/wifi/mtwifi.sh"
 test -s "$root/www/luci-static/istore/index.js"
+istore_id=$(staging_dir/host/bin/usign -F -p "$here/istore-usign.pub")
+test "$istore_id" = a56f16274c6d486b
+cmp "$here/istore-usign.pub" "$root/etc/opkg/keys/$istore_id"
 mkdir -p "$dist"
 cp "$factory" "$upgrade" "$manifest" "$scratch/AdGuardHome-version.txt" "$dist/"
 cp .config "$dist/build.config"
